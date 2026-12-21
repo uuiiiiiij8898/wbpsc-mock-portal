@@ -117,10 +117,15 @@ async function loginUser() {
   msg.textContent = "যাচাই হচ্ছে...";
   try {
     const res = await fetch(`${API_URL}?mobile=${encodeURIComponent(mobile)}&deviceId=${encodeURIComponent(getDeviceId())}`);
+    if (!res.ok) {
+      msg.style.color = "var(--err)";
+      msg.textContent = `সার্ভার স্ট্যাটাস ${res.status} — পরে চেষ্টা করুন।`;
+      return;
+    }
     const data = await res.json();
     if (!data.ok) {
       msg.style.color = "var(--err)";
-      msg.textContent = data.reason || "লগইন ব্যর্থ হয়েছে।";
+      msg.textContent = `লগইন ব্যর্থ: ${data.reason || "UNKNOWN_REASON"}`;
       return;
     }
     currentMobile = mobile;
@@ -134,6 +139,7 @@ async function loginUser() {
     msg.textContent = "সার্ভার সংযোগে সমস্যা হয়েছে। পরে চেষ্টা করুন।";
   }
 }
+
 
 function logoutUser() {
   clearInterval(timerId);
