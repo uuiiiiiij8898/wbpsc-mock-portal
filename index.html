@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>S Ghosh Academy — WBPSC Clerkship Mock 01</title>
+  <title>S Ghosh Academy — WBPSC Clerkship Mock 01–15</title>
   <style>
     :root{--bg:#0f172a;--card:#1e293b;--text:#f8fafc;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444;}
     *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -15,7 +15,8 @@
     input{background:#0f172a;color:var(--text);min-width:220px}
     button{background:var(--accent);color:#0f172a;font-weight:700;cursor:pointer;border:none}
     button.sec{background:#334155;color:var(--text)}
-    .mock-btn{padding:14px;text-align:left;border-radius:12px;background:#0f172a;border:1px solid #334155;color:var(--text);min-width:220px}
+    .mock-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+    .mock-btn{padding:14px;text-align:left;border-radius:12px;background:#0f172a;border:1px solid #334155;color:var(--text);min-width:160px}
     .mock-btn.done{border-color:var(--ok)}
     .timer{font-size:20px;font-weight:800;color:var(--warn)}
     .q{border-bottom:1px solid #334155;padding:14px 0}
@@ -30,7 +31,7 @@
 <body>
 <div class="wrap">
   <div class="card">
-    <h2 style="margin:0 0 6px">S Ghosh Academy — WBPSC Clerkship Mock 01</h2>
+    <h2 style="margin:0 0 6px">S Ghosh Academy — WBPSC Clerkship Mock 01–15</h2>
     <div style="color:var(--muted);font-size:14px">
       100 MCQ (40 GK/CA + 30 English + 30 Math) · 60:00 Auto-Submit · +1 / -0.25 · Answer Key + ব্যাখ্যা
     </div>
@@ -50,15 +51,16 @@
       <div><strong>লগইন:</strong> <span id="activeMobile"></span> <span id="deviceBadge" class="badge"></span></div>
       <button class="sec" onclick="logoutUser()">Logout</button>
     </div>
-    <button id="mock1Btn" class="mock-btn" onclick="startMock1()"></button>
+    <div id="mockGrid" class="mock-grid"></div>
+    <div id="portalMsg" class="msg" style="color:var(--muted)"></div>
   </div>
 
   <div id="examCard" class="card hidden">
     <div class="row" style="justify-content:space-between;position:sticky;top:0;background:var(--card);padding:10px 0;z-index:5;border-bottom:1px solid #334155">
-      <div><strong>MOCK_01</strong> <span class="badge">100 MCQ · +1 / -0.25</span></div>
+      <div><strong id="examTitle">MOCK_01</strong> <span class="badge">100 MCQ · +1 / -0.25</span></div>
       <div class="row">
         <div id="timerDisplay" class="timer">60:00</div>
-        <button onclick="submitExam(false)">Submit Exam</button>
+        <button id="submitBtn" onclick="submitExam(false)">Submit Exam</button>
       </div>
     </div>
     <div id="questionsBox"></div>
@@ -78,14 +80,23 @@
 <script src="./mock_01.js"></script>
 <script>
 const API_URL = "https://script.google.com/macros/s/AKfycbyI50B_0fHzBtLR_IJMcqhPg6Dac247CMh1LHvtvx2TMiNbOUXfyX6__mkD0k4wQj7O/exec";
-const MOCK_ID = "MOCK_01";
+const MAX_MOCKS = 15;
 const EXAM_SECONDS = 3600;
+const loadedMockScripts = new Set();
 
 let currentMobile = "";
+let currentMockNum = 1;
+let currentMockId = "MOCK_01";
 let currentQuestions = [];
 let userAnswers = {};
 let timerId = null;
 let remainingSec = EXAM_SECONDS;
+let isSubmitted = false;
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+function getMockId(num) { return `MOCK_${pad2(num)}`; }
+function getGlobalKey(num) { return `MOCK_${pad2(num)}_100`; }
+function getFileName(num) { return `mock_${pad2(num)}.js`; }
 
 function getDeviceId() {
   let id = localStorage.getItem("sghosh_device_id");
@@ -133,13 +144,12 @@ async function loginUser() {
     document.getElementById("portalCard").classList.remove("hidden");
     document.getElementById("activeMobile").textContent = mobile;
     document.getElementById("deviceBadge").textContent = data.status || "VERIFIED";
-    renderMockButton();
+    renderMockButtons();
   } catch {
     msg.style.color = "var(--err)";
     msg.textContent = "সার্ভার সংযোগে সমস্যা হয়েছে। পরে চেষ্টা করুন।";
   }
 }
-
 
 function logoutUser() {
   clearInterval(timerId);
@@ -150,49 +160,103 @@ function logoutUser() {
   document.getElementById("loginCard").classList.remove("hidden");
 }
 
-function renderMockButton() {
-  const done = getProgress(currentMobile)[MOCK_ID];
-  const btn = document.getElementById("mock1Btn");
-  btn.className = "mock-btn" + (done ? " done" : "");
-  btn.innerHTML = `<strong>Mock 01</strong><br><small style="color:var(--muted)">${done ? "Score: " + done.score + "/100" : "100 MCQ · 60:00 · -0.25"}</small>`;
+function renderMockButtons() {
+  const prog = getProgress(currentMobile);
+  const grid = document.getElementById("mockGrid");
+  grid.innerHTML = "";
+  for (let i = 1; i <= MAX_MOCKS; i++) {
+    const mockId = getMockId(i);
+    const done = prog[mockId];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mock-btn" + (done ? " done" : "");
+    btn.innerHTML = `<strong>Mock ${pad2(i)}</strong><br><small style="color:var(--muted)">${done ? "Score: " + done.score + "/" + (done.total || 100) : "100 MCQ · 60:00 · -0.25"}</small>`;
+    btn.onclick = () => startMock(i);
+    grid.appendChild(btn);
+  }
 }
 
-function startMock1() {
-  currentQuestions = Array.isArray(window.MOCK_01_100) ? window.MOCK_01_100 : [];
-  if (currentQuestions.length !== 100) {
-    alert("mock_01.js ঠিকমতো লোড হয়নি।");
-    return;
-  }
-  userAnswers = {};
-  remainingSec = EXAM_SECONDS;
-  document.getElementById("portalCard").classList.add("hidden");
-  document.getElementById("resultCard").classList.add("hidden");
-  document.getElementById("examCard").classList.remove("hidden");
+function loadMockScript(num) {
+  const key = getGlobalKey(num);
+  const file = getFileName(num);
+  return new Promise((resolve, reject) => {
+    if (Array.isArray(window[key]) && window[key].length > 0) {
+      resolve(window[key]);
+      return;
+    }
+    if (loadedMockScripts.has(file)) {
+      reject(new Error("ALREADY_TRIED"));
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = `./${file}?v=${Date.now()}`;
+    s.onload = () => {
+      loadedMockScripts.add(file);
+      if (Array.isArray(window[key]) && window[key].length > 0) resolve(window[key]);
+      else reject(new Error("INVALID_ARRAY"));
+    };
+    s.onerror = () => {
+      loadedMockScripts.add(file);
+      reject(new Error("NOT_FOUND"));
+    };
+    document.body.appendChild(s);
+  });
+}
 
-  document.getElementById("questionsBox").innerHTML = currentQuestions.map((item, idx) =>
-    `<div class="q"><div><span class="badge">${item.sec}</span> <strong>Q${idx + 1}. ${item.q}</strong></div>` +
-    item.opts.map((opt, oIdx) =>
-      `<label class="opt"><input type="radio" name="q${idx}" onchange="userAnswers[${idx}]=${oIdx}"> ${String.fromCharCode(65 + oIdx)}. ${opt}</label>`
-    ).join("") + `</div>`
-  ).join("");
+async function startMock(num) {
+  const portalMsg = document.getElementById("portalMsg");
+  portalMsg.style.color = "var(--muted)";
+  portalMsg.textContent = `Mock ${pad2(num)} লোড হচ্ছে...`;
 
-  updateTimer();
-  clearInterval(timerId);
-  timerId = setInterval(() => {
-    remainingSec--;
+  try {
+    const qs = await loadMockScript(num);
+    currentMockNum = num;
+    currentMockId = getMockId(num);
+    currentQuestions = qs;
+    userAnswers = {};
+    remainingSec = EXAM_SECONDS;
+    isSubmitted = false;
+
+    document.getElementById("submitBtn").disabled = false;
+    document.getElementById("examTitle").textContent = currentMockId;
+    document.getElementById("portalCard").classList.add("hidden");
+    document.getElementById("resultCard").classList.add("hidden");
+    document.getElementById("examCard").classList.remove("hidden");
+    portalMsg.textContent = "";
+
+    document.getElementById("questionsBox").innerHTML = currentQuestions.map((item, idx) =>
+      `<div class="q"><div><span class="badge">${item.sec || "MCQ"}</span> <strong>Q${idx + 1}. ${item.q}</strong></div>` +
+      (item.opts || []).map((opt, oIdx) =>
+        `<label class="opt"><input type="radio" name="q${idx}" onchange="userAnswers[${idx}]=${oIdx}"> ${String.fromCharCode(65 + oIdx)}. ${opt}</label>`
+      ).join("") + `</div>`
+    ).join("");
+
     updateTimer();
-    if (remainingSec <= 0) { clearInterval(timerId); submitExam(true); }
-  }, 1000);
+    clearInterval(timerId);
+    timerId = setInterval(() => {
+      remainingSec--;
+      updateTimer();
+      if (remainingSec <= 0) { clearInterval(timerId); submitExam(true); }
+    }, 1000);
+  } catch {
+    portalMsg.style.color = "var(--warn)";
+    portalMsg.textContent = `${getFileName(num)} লোড হয়নি বা ${getGlobalKey(num)} পাওয়া যায়নি।`;
+  }
 }
 
 function updateTimer() {
-  const m = String(Math.floor(remainingSec / 60)).padStart(2, "0");
-  const s = String(remainingSec % 60).padStart(2, "0");
+  const sec = Math.max(0, remainingSec);
+  const m = String(Math.floor(sec / 60)).padStart(2, "0");
+  const s = String(sec % 60).padStart(2, "0");
   document.getElementById("timerDisplay").textContent = `${m}:${s}`;
 }
 
 async function submitExam(isAuto) {
+  if (isSubmitted) return;
+  isSubmitted = true;
   clearInterval(timerId);
+  document.getElementById("submitBtn").disabled = true;
+
   let ok = 0, wrong = 0, skip = 0;
   currentQuestions.forEach((q, idx) => {
     const p = userAnswers[idx];
@@ -200,29 +264,31 @@ async function submitExam(isAuto) {
     else if (p === q.ans) ok++;
     else wrong++;
   });
+  const total = currentQuestions.length;
   const score = Number((ok - wrong * 0.25).toFixed(2));
   const submittedAt = new Date().toISOString();
 
   const prog = getProgress(currentMobile);
-  prog[MOCK_ID] = { score, ok, wrong, skip, submittedAt };
+  prog[currentMockId] = { score, total, ok, wrong, skip, submittedAt };
   saveProgress(currentMobile, prog);
 
   document.getElementById("examCard").classList.add("hidden");
   document.getElementById("resultCard").classList.remove("hidden");
-  document.getElementById("scoreSummary").textContent = `${isAuto ? "Auto-Submitted — " : ""}${MOCK_ID} Score: ${score} / 100`;
+  document.getElementById("scoreSummary").textContent = `${isAuto ? "Auto-Submitted — " : ""}${currentMockId} Score: ${score} / ${total}`;
   document.getElementById("breakdownText").textContent = `সঠিক: ${ok} (+${ok}) · ভুল: ${wrong} (-${(wrong * 0.25).toFixed(2)}) · বাদ: ${skip}`;
 
   const st = document.getElementById("submitStatus");
+  st.style.color = "var(--muted)";
   st.textContent = "Mock_Results শিটে পাঠানো হচ্ছে...";
   try {
     await fetch(API_URL, {
       method: "POST",
       mode: "no-cors",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mobile: currentMobile, mockId: MOCK_ID, score, submittedAt })
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ mobile: currentMobile, deviceId: getDeviceId(), mockId: currentMockId, score, ok, wrong, skip, submittedAt })
     });
     st.style.color = "var(--ok)";
-    st.textContent = `Mock_Results শিটে পাঠানো হয়েছে (${currentMobile} | ${MOCK_ID} | ${score})।`;
+    st.textContent = `Mock_Results শিটে পাঠানো হয়েছে (${currentMobile} | ${currentMockId} | ${score})।`;
   } catch {
     st.style.color = "var(--warn)";
     st.textContent = "শিট সিঙ্ক হয়নি, লোকাল স্কোর সংরক্ষিত আছে।";
@@ -230,19 +296,20 @@ async function submitExam(isAuto) {
 
   document.getElementById("solutionsBox").innerHTML = "<h4>Answer Key ও ব্যাখ্যা</h4>" + currentQuestions.map((q, idx) => {
     const p = userAnswers[idx];
-    const keyLetter = String.fromCharCode(65 + q.ans);
-    const keyText = q.opts[q.ans];
+    const hasValidAns = Array.isArray(q.opts) && typeof q.ans === "number" && q.ans >= 0 && q.ans < q.opts.length;
+    const keyLetter = hasValidAns ? String.fromCharCode(65 + q.ans) : "-";
+    const keyText = hasValidAns ? q.opts[q.ans] : "Key missing";
     let tag = "Skipped (0)", bg = "#334155";
-    if (p === q.ans) { tag = "Correct (+1)"; bg = "#166534"; }
+    if (hasValidAns && p === q.ans) { tag = "Correct (+1)"; bg = "#166534"; }
     else if (p !== undefined) { tag = `Wrong (-0.25) · Your: ${String.fromCharCode(65 + p)}`; bg = "#7f1d1d"; }
-    return `<div class="q"><div><strong>Q${idx + 1}. ${q.q}</strong> <span class="badge" style="background:${bg}">${tag}</span></div><div class="key">Answer Key: ${keyLetter}. ${keyText}</div><div class="exp">${q.exp}</div></div>`;
+    return `<div class="q"><div><strong>Q${idx + 1}. ${q.q}</strong> <span class="badge" style="background:${bg}">${tag}</span></div><div class="key">Answer Key: ${keyLetter}. ${keyText}</div><div class="exp">${q.exp || ""}</div></div>`;
   }).join("");
 }
 
 function backToPortal() {
   document.getElementById("resultCard").classList.add("hidden");
   document.getElementById("portalCard").classList.remove("hidden");
-  renderMockButton();
+  renderMockButtons();
 }
 </script>
 </body>
